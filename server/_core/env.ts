@@ -12,4 +12,10 @@ export const ENV = {
   get isProduction() { return process.env.NODE_ENV === "production"; },
   get forgeApiUrl() { return process.env.MANUS_API_URL ?? ""; },
   get forgeApiKey() { return process.env.MANUS_API_KEY ?? ""; },
+  // Respaldo diario en Excel/JSON dentro del repositorio privado de GitHub.
+  get githubBackupToken() { return process.env.GITHUB_BACKUP_TOKEN ?? ""; },
+  get githubBackupRepo() { return process.env.GITHUB_BACKUP_REPO ?? "ThePointCompany/ThePointCompany-backups"; },
+  get githubBackupBranch() { return process.env.GITHUB_BACKUP_BRANCH ?? "main"; },
+  get githubBackupFolder() { return process.env.GITHUB_BACKUP_FOLDER ?? "daily"; },
+  get githubBackupRetentionDays() { return Number(process.env.GITHUB_BACKUP_RETENTION_DAYS ?? "180") || 180; },
 };

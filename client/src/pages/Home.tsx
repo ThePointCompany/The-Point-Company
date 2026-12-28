@@ -23,6 +23,7 @@ import {
   Download,
   FilePlus2,
   Gauge,
+  HardDriveDownload,
   LayoutDashboard,
   LineChart as LineChartIcon,
   Megaphone,
@@ -44,6 +45,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import BackupsView from "./BackupsView";
 import { getInventoryCapitalBreakdown } from "@/lib/inventoryCapital";
 
 const money = (value: unknown, currency = "USD") =>
@@ -216,6 +218,7 @@ const nav = [
   { id: "finance", label: "Finanzas", icon: Wallet },
   { id: "ads", label: "Publicidad", icon: Megaphone },
   { id: "projections", label: "Proyecciones", icon: TrendingUp },
+  { id: "backups", label: "Respaldos", icon: HardDriveDownload },
 ];
 const periodOptions = [
   { value: "today", label: "Día corriente" },
@@ -2766,6 +2769,7 @@ export default function Home() {
             />
           )}
           {active === "projections" && <ProjectionsView />}
+          {active === "backups" && <BackupsView />}
         </div>
       </main>
       {modal?.kind === "sale" && (

@@ -6,10 +6,21 @@ import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createDailyBackup, isAuthorizedBackupTask } from "../backup";
+import { isBackupTriggerRequest } from "../backupTrigger";
 import { registerEditorRoutes } from "../editor";
 import { createContext } from "./context";
 import { sdk } from "./sdk";
 import { serveStatic, setupVite } from "./vite";
+
+/** Programación de Manus (heartbeat) con su ticket de cron. */
+async function isManusCronRequest(req: express.Request) {
+  try {
+    const user = await sdk.authenticateRequest(req);
+    return Boolean(user.isCron && (await isAuthorizedBackupTask(user.taskUid)));
+  } catch {
+    return false;
+  }
+}
 
 async function startServer() {
   const app = express();
@@ -23,11 +34,11 @@ async function startServer() {
   });
   app.post("/api/scheduled/daily-backup", async (req, res) => {
     try {
-      const user = await sdk.authenticateRequest(req);
-      if (!user.isCron || !(await isAuthorizedBackupTask(user.taskUid))) {
+      const authorized = (await isManusCronRequest(req)) || isBackupTriggerRequest(req);
+      if (!authorized) {
         return res.status(403).json({ error: "Scheduled backup is not authorized" });
       }
-      const result = await createDailyBackup(user.taskUid);
+      const result = await createDailyBackup();
       return res.json({ ok: true, ...result });
     } catch (error) {
       console.error("[Backup] daily backup failed", error);

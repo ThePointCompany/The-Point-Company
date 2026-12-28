@@ -1,0 +1,49 @@
+name: Importar datos del VPS a la base nueva
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup_file:
+        description: "Archivo SQL comprimido dentro del repositorio de respaldos (carpeta daily)"
+        required: true
+        default: "pointdesk-2026-12-28.sql.gz"
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el respaldo
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_BACKUP_TOKEN }}
+          BACKUP_FILE: ${{ inputs.backup_file }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://raw.githubusercontent.com/ThePointCompany/ThePointCompany-backups/main/daily/${BACKUP_FILE}" \
+            -o /tmp/backup.sql.gz
+          ls -la /tmp/backup.sql.gz
+
+      - name: Importar en la base nueva
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq mysql-client
+          url="${DATABASE_URL#mysql://}"
+          creds="${url%@*}"
+          hostpart="${url##*@}"
+          user="${creds%%:*}"
+          pass="${creds#*:}"
+          hostport="${hostpart%%/*}"
+          db="${hostpart#*/}"
+          host="${hostport%%:*}"
+          port="${hostport##*:}"; [ "$port" = "$host" ] && port=3306
+          db="${db%%\?*}"
+          if mysql -h "$host" -P "$port" -u "$user" -p"$pass" --ssl-mode=REQUIRED "$db" -N -e "select count(*) from sales" >/dev/null 2>&1; then
+            echo "La tabla sales ya tiene datos: no se importa encima para no duplicar registros."
+            exit 1
+          fi
+          gunzip -c /tmp/backup.sql.gz | mysql -h "$host" -P "$port" -u "$user" -p"$pass" --ssl-mode=REQUIRED "$db"
+          mysql -h "$host" -P "$port" -u "$user" -p"$pass" --ssl-mode=REQUIRED "$db" -e \
+            "select (select count(*) from products) products, (select count(*) from sales) sales, (select count(*) from customers) customers;"

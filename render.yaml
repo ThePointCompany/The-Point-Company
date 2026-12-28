@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: the-point-company
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: THE_POINT_SHARED_PASSWORD
+        sync: false
+      - key: THE_POINT_EDITOR_PASSWORD
+        sync: false
+      - key: BACKUP_TRIGGER_SECRET
+        generateValue: true
+      - key: GITHUB_BACKUP_TOKEN
+        sync: false
+      - key: GITHUB_BACKUP_REPO
+        value: ThePointCompany/ThePointCompany-backups
+      - key: GITHUB_BACKUP_FOLDER
+        value: daily
+      - key: GITHUB_BACKUP_RETENTION_DAYS
+        value: "180"

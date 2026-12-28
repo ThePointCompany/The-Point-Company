@@ -17,13 +17,18 @@ import {
   sales,
   stockMovements,
 } from "../drizzle/schema";
+import { buildBackupWorkbook } from "./excelBackup";
+import { githubBackupConfigured, githubBackupUrl, pushBackupToGithub } from "./githubBackup";
 import { getDb } from "./db";
-import { storagePut } from "./storage";
+import { storageGetSignedUrl, storagePut } from "./storage";
+import { ENV } from "./_core/env";
 
 const BACKUP_SCHEDULE_ID = 1;
 const ARGENTINA_TIME_ZONE = "America/Argentina/Buenos_Aires";
+/** Cron diario 23:59 hora Argentina (02:59 UTC). */
+export const BACKUP_CRON_UTC = "0 59 2 * * *";
 
-function dateKeyInArgentina(date = new Date()) {
+export function dateKeyInArgentina(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: ARGENTINA_TIME_ZONE,
     year: "numeric",
@@ -74,10 +79,9 @@ export async function saveBackupSchedule(taskUid: string) {
   });
 }
 
-export async function createDailyBackup(taskUid?: string) {
+async function collectTables() {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  const backupDate = dateKeyInArgentina();
   const [
     productRows,
     flavorRows,
@@ -107,61 +111,134 @@ export async function createDailyBackup(taskUid?: string) {
     tableRows(db, stockMovements),
     tableRows(db, editorProposals),
   ]);
-  const snapshot = {
-    schemaVersion: 1,
+  return {
+    products: productRows,
+    product_flavors: flavorRows,
+    sales: saleRows,
+    sale_items: saleItemRows,
+    customers: customerRows,
+    expenses: expenseRows,
+    loans: loanRows,
+    receivables: receivableRows,
+    ad_campaigns: adRows,
+    meta_ad_insights: metaRows,
+    objectives: objectiveRows,
+    stock_movements: stockMovementRows,
+    editor_proposals: proposalRows,
+  } as Record<string, Array<Record<string, unknown>>>;
+}
+
+export type BackupResult = {
+  backupDate: string;
+  checksum: string;
+  rowCount: number;
+  xlsxKey: string;
+  jsonKey: string;
+  github: { configured: boolean; paths: string[]; error?: string };
+};
+
+/**
+ * Genera el respaldo del día: JSON, Excel (.xlsx) y sus SHA-256.
+ * Guarda una copia privada en el almacenamiento del proyecto y la sube al repositorio de GitHub.
+ * En `backup_snapshots`, `storageKey` guarda la clave del Excel y `storageUrl` la del JSON.
+ */
+export async function createDailyBackup(taskUid?: string): Promise<BackupResult> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const backupDate = dateKeyInArgentina();
+  const generatedAt = new Date().toISOString();
+  const tables = await collectTables();
+  const snapshot = { schemaVersion: 1, backupDate, generatedAt, tables };
+  const jsonBody = JSON.stringify(snapshot);
+  const checksum = createHash("sha256").update(jsonBody).digest("hex");
+  const rowCount = Object.values(tables).reduce((total, rows) => total + rows.length, 0);
+
+  const xlsx = await buildBackupWorkbook({
+    exportedAt: generatedAt,
     backupDate,
-    generatedAt: new Date().toISOString(),
-    tables: {
-      products: productRows,
-      productFlavors: flavorRows,
-      sales: saleRows,
-      saleItems: saleItemRows,
-      customers: customerRows,
-      expenses: expenseRows,
-      loans: loanRows,
-      receivables: receivableRows,
-      adCampaigns: adRows,
-      metaAdInsights: metaRows,
-      objectives: objectiveRows,
-      stockMovements: stockMovementRows,
-      editorProposals: proposalRows,
-    },
-  };
-  const body = JSON.stringify(snapshot);
-  const checksum = createHash("sha256").update(body).digest("hex");
-  const rowCount = Object.values(snapshot.tables).reduce((total, rows) => total + rows.length, 0);
-  const stored = await storagePut(
-    `backups/the-point-company-${backupDate}.json`,
-    body,
-    "application/json",
-  );
+    tables,
+    jsonChecksum: checksum,
+  });
+  const xlsxChecksum = createHash("sha256").update(xlsx).digest("hex");
+
+  const base = `pointdesk-${backupDate}`;
+  // La copia en el almacenamiento de Manus es opcional: en otro servidor el respaldo
+  // queda solo en el repositorio de GitHub.
+  let storedXlsx = { key: "" };
+  let storedJson = { key: "" };
+  if (ENV.forgeApiUrl && ENV.forgeApiKey) {
+    try {
+      [storedXlsx, storedJson] = await Promise.all([
+        storagePut(`private/backups/${base}.xlsx`, xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        storagePut(`private/backups/${base}.json`, jsonBody, "application/json"),
+      ]);
+    } catch (storageError) {
+      console.warn("[Backup] storage copy skipped", storageError instanceof Error ? storageError.message : storageError);
+    }
+  }
+
+  const github: BackupResult["github"] = { configured: githubBackupConfigured(), paths: [] };
+  let status: "completed" | "failed" = "completed";
+  let error: string | null = null;
+  if (githubBackupConfigured()) {
+    try {
+      const pushed = await pushBackupToGithub(backupDate, [
+        { name: `${base}.xlsx`, content: xlsx },
+        { name: `${base}.xlsx.sha256`, content: `${xlsxChecksum}  ${base}.xlsx\n` },
+        { name: `${base}.json`, content: jsonBody },
+        { name: `${base}.json.sha256`, content: `${checksum}  ${base}.json\n` },
+      ]);
+      github.paths = pushed.uploaded.map(path => githubBackupUrl(path));
+    } catch (pushError) {
+      status = "failed";
+      error = pushError instanceof Error ? pushError.message : "GitHub backup failed";
+      github.error = error;
+      console.error("[Backup] GitHub upload failed", error);
+    }
+  }
+
   await db.insert(backupSnapshots).values({
     backupDate,
-    storageKey: stored.key,
-    storageUrl: stored.url,
+    storageKey: storedXlsx.key,
+    storageUrl: storedJson.key,
     checksum,
     rowCount,
-    status: "completed",
-    error: null,
+    status,
+    error,
   }).onDuplicateKeyUpdate({
     set: {
-      storageKey: stored.key,
-      storageUrl: stored.url,
+      storageKey: storedXlsx.key,
+      storageUrl: storedJson.key,
       checksum,
       rowCount,
-      status: "completed",
-      error: null,
+      status,
+      error,
       createdAt: new Date(),
     },
   });
   if (taskUid) {
     await db.update(backupSchedules).set({ lastRunAt: new Date() }).where(eq(backupSchedules.taskUid, taskUid));
   }
-  return { backupDate, storageUrl: stored.url, checksum, rowCount };
+  return { backupDate, checksum, rowCount, xlsxKey: storedXlsx.key, jsonKey: storedJson.key, github };
 }
 
 export async function listBackups() {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(backupSnapshots).orderBy(sql`${backupSnapshots.createdAt} desc`).limit(30);
+  return db.select().from(backupSnapshots).orderBy(sql`${backupSnapshots.backupDate} desc`).limit(60);
+}
+
+export async function backupDownloadUrl(kind: "xlsx" | "json", backupDate: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db
+    .select()
+    .from(backupSnapshots)
+    .where(eq(backupSnapshots.backupDate, backupDate))
+    .limit(1);
+  const row = rows[0];
+  if (!row) throw new Error("Respaldo no encontrado");
+  const key = kind === "xlsx" ? row.storageKey : row.storageUrl;
+  if (!key) throw new Error("Este respaldo está solo en GitHub; abrí el enlace de GitHub");
+  return { url: await storageGetSignedUrl(key), checksum: row.checksum, file: `pointdesk-${backupDate}.${kind}` };
 }

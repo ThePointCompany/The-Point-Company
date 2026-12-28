@@ -50,6 +50,9 @@ import {
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { clearSharedSession, createSharedSession, passwordMatches, setSharedSession } from "./_core/sharedAuth";
+import { backupDownloadUrl, createDailyBackup, listBackups } from "./backup";
+import { githubBackupConfigured, githubBackupUrl } from "./githubBackup";
+import { ENV } from "./_core/env";
 
 const saleItem = z.object({
   productId: z.number().int().positive().optional(),
@@ -369,6 +372,36 @@ export const appRouter = router({
     deleteObjective: protectedProcedure
       .input(z.object({ id: z.number().int().positive() }))
       .mutation(({ input }) => deleteObjective(input.id)),
+  }),
+  backup: router({
+    status: protectedProcedure.query(async () => {
+      const items = await listBackups();
+      const configured = githubBackupConfigured();
+      const folder = ENV.githubBackupFolder;
+      return {
+        githubConfigured: configured,
+        githubRepo: ENV.githubBackupRepo,
+        githubFolderUrl: configured ? `https://github.com/${ENV.githubBackupRepo}/tree/${ENV.githubBackupBranch}/${folder}` : null,
+        retentionDays: ENV.githubBackupRetentionDays,
+        items: items.map(item => ({
+          id: item.id,
+          backupDate: item.backupDate,
+          rowCount: item.rowCount,
+          checksum: item.checksum,
+          status: item.status,
+          error: item.error,
+          createdAt: item.createdAt,
+          githubUrl: configured ? githubBackupUrl(`${folder}/pointdesk-${item.backupDate}.xlsx`) : null,
+        })),
+      };
+    }),
+    runNow: protectedProcedure.mutation(() => createDailyBackup()),
+    download: protectedProcedure
+      .input(z.object({
+        kind: z.enum(["xlsx", "json"]),
+        backupDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      }))
+      .mutation(({ input }) => backupDownloadUrl(input.kind, input.backupDate)),
   }),
 });
 

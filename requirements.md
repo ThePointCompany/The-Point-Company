@@ -25,3 +25,9 @@ The Point Company es una aplicación interna, compartida y adaptable a teléfono
 ## Alcance y compatibilidad
 
 Las dos mejoras reutilizan los datos protegidos que ya consume la aplicación y conservan el diseño de panel grafito existente. No se agregan inventario minorista, catálogo público, compras a proveedores ni cambios de autenticación; la tienda minorista permanece cancelada.
+## Migración a Manus y respaldo diario
+
+- El sistema deja el VPS y corre alojado en Manus con su base de datos administrada; se conservan todos los datos existentes (productos, variantes, clientes, ventas, ítems, movimientos de stock, gastos, préstamos y cuentas por cobrar) con sus identificadores originales.
+- El acceso sigue siendo por contraseña compartida para los socios y por contraseña del editor restringido; las sesiones funcionan en el navegador del celular y en la app instalable.
+- Todos los días a las 23:59 (hora de Argentina) el sistema genera un respaldo en Excel (.xlsx) con una hoja por tabla y una hoja "Inicio" con totales, lo guarda en el repositorio privado de GitHub `ThePointCompany/ThePointCompany-backups` (carpeta `daily`) junto con el JSON y los SHA-256, y conserva los últimos 180 días.
+- La sección **Respaldos** muestra el historial con fecha, registros, estado, integridad, descarga del Excel/JSON y enlace a GitHub; también permite generar un respaldo manual.

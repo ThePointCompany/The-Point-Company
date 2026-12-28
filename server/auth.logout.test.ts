@@ -62,8 +62,8 @@ describe("auth.logout", () => {
     expect(clearedCookies[1]?.name).toBe(SHARED_COOKIE_NAME);
     expect(clearedCookies[1]?.options).toMatchObject({
       maxAge: 0,
-      secure: false,
-      sameSite: "lax",
+      secure: true,
+      sameSite: "none",
       httpOnly: true,
       path: "/",
     });
