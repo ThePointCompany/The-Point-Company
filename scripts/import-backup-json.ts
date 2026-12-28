@@ -51,7 +51,12 @@ try {
       });
       const quotedColumns = columns.map(column => `"${column.replaceAll('"', '""')}"`).join(", ");
       const placeholders = values.map((_, index) => `$${index + 1}`).join(", ");
-      await client.query(`INSERT INTO "${table}" (${quotedColumns}) VALUES (${placeholders})`, values);
+      try {
+        await client.query(`INSERT INTO "${table}" (${quotedColumns}) VALUES (${placeholders})`, values);
+      } catch (error: any) {
+        const detail = error?.detail ? ` ${error.detail}` : "";
+        throw new Error(`Falló la importación en ${table}, registro id=${String(row.id ?? "sin id")}.${detail}`);
+      }
       total += 1;
     }
     const serialTables = ["users", "products", "product_flavors", "customers", "sales", "sale_items", "stock_movements", "expenses", "loans", "receivables", "ad_campaigns", "meta_ad_insights", "objectives", "backup_snapshots", "editor_proposals"];
