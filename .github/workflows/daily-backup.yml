@@ -21,10 +21,15 @@ jobs:
           BACKUP_TRIGGER_SECRET: ${{ secrets.BACKUP_TRIGGER_SECRET }}
         run: |
           set -euo pipefail
+          APP_URL="$(printf '%s' "${APP_URL}" | tr -d '\r\n' | sed 's/[[:space:]]*$//; s/^"//; s/"$//')"
           if [ -z "${APP_URL}" ] || [ -z "${BACKUP_TRIGGER_SECRET}" ]; then
             echo "Faltan los secretos APP_URL o BACKUP_TRIGGER_SECRET en Settings > Secrets and variables > Actions."
             exit 1
           fi
+          case "${APP_URL}" in
+            https://*.onrender.com) echo "URL de Render detectada correctamente." ;;
+            *) echo "APP_URL no tiene formato válido: debe ser https://...onrender.com"; exit 1 ;;
+          esac
           url="${APP_URL%/}/api/scheduled/daily-backup"
           # El servidor gratuito puede tardar en despertar: se reintenta hasta 5 veces.
           for attempt in 1 2 3 4 5; do
