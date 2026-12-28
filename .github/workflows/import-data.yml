@@ -15,7 +15,7 @@ jobs:
     steps:
       - name: Descargar el respaldo
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_BACKUP_TOKEN }}
+          GH_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
           BACKUP_FILE: ${{ inputs.backup_file }}
         run: |
           set -euo pipefail

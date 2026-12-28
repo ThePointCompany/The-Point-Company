@@ -27,7 +27,7 @@ En GitHub → foto de perfil → Settings → Developer settings → Personal ac
    - `DATABASE_URL`: la connection string de Neon.
    - `THE_POINT_SHARED_PASSWORD`: contraseña principal.
    - `THE_POINT_EDITOR_PASSWORD`: contraseña del editor restringido.
-   - `GITHUB_BACKUP_TOKEN`: token de GitHub.
+   - `BACKUP_REPO_TOKEN`: token de GitHub.
    - `JWT_SECRET`: una cadena larga aleatoria.
    - `BACKUP_TRIGGER_SECRET`: otra cadena larga aleatoria.
 5. Ejecutá el deploy. La aplicación puede tardar unos segundos en despertar porque Render Free se duerme cuando no se usa.
@@ -37,7 +37,7 @@ En GitHub → foto de perfil → Settings → Developer settings → Personal ac
 En el repositorio `ThePointCompany/The-Point-Company` → Settings → Secrets and variables → Actions, creá:
 
 - `DATABASE_URL`: la misma connection string de Neon.
-- `GITHUB_BACKUP_TOKEN`: el token de GitHub.
+- `BACKUP_REPO_TOKEN`: el token de GitHub.
 
 Después abrí Actions → **Importar datos del respaldo a PostgreSQL** → Run workflow. El workflow descarga el JSON del repositorio privado, crea las tablas y carga los datos conservando los identificadores. Debe mostrar aproximadamente:
 
