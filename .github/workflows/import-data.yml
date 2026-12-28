@@ -1,12 +1,12 @@
-name: Importar datos del VPS a la base nueva
+name: Importar datos del respaldo a PostgreSQL
 
 on:
   workflow_dispatch:
     inputs:
       backup_file:
-        description: "Archivo SQL comprimido dentro del repositorio de respaldos (carpeta daily)"
+        description: "Archivo JSON dentro del repositorio de respaldos (carpeta daily)"
         required: true
-        default: "pointdesk-2026-12-28.sql.gz"
+        default: "pointdesk-2026-12-28.json"
 
 jobs:
   import:
@@ -21,29 +21,25 @@ jobs:
           set -euo pipefail
           curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
             "https://raw.githubusercontent.com/ThePointCompany/ThePointCompany-backups/main/daily/${BACKUP_FILE}" \
-            -o /tmp/backup.sql.gz
-          ls -la /tmp/backup.sql.gz
+            -o /tmp/backup.json
 
-      - name: Importar en la base nueva
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Crear tablas PostgreSQL
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           set -euo pipefail
-          sudo apt-get update -qq && sudo apt-get install -y -qq mysql-client
-          url="${DATABASE_URL#mysql://}"
-          creds="${url%@*}"
-          hostpart="${url##*@}"
-          user="${creds%%:*}"
-          pass="${creds#*:}"
-          hostport="${hostpart%%/*}"
-          db="${hostpart#*/}"
-          host="${hostport%%:*}"
-          port="${hostport##*:}"; [ "$port" = "$host" ] && port=3306
-          db="${db%%\?*}"
-          if mysql -h "$host" -P "$port" -u "$user" -p"$pass" --ssl-mode=REQUIRED "$db" -N -e "select count(*) from sales" >/dev/null 2>&1; then
-            echo "La tabla sales ya tiene datos: no se importa encima para no duplicar registros."
-            exit 1
-          fi
-          gunzip -c /tmp/backup.sql.gz | mysql -h "$host" -P "$port" -u "$user" -p"$pass" --ssl-mode=REQUIRED "$db"
-          mysql -h "$host" -P "$port" -u "$user" -p"$pass" --ssl-mode=REQUIRED "$db" -e \
-            "select (select count(*) from products) products, (select count(*) from sales) sales, (select count(*) from customers) customers;"
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm db:migrate
+
+      - name: Importar datos conservando IDs y verificar conteos
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          corepack enable
+          pnpm tsx scripts/import-backup-json.ts /tmp/backup.json
+          pnpm exec tsx -e 'import pg from "pg"; const c=new pg.Client({connectionString:process.env.DATABASE_URL}); await c.connect(); const r=await c.query("select (select count(*) from products) products, (select count(*) from sales) sales, (select count(*) from customers) customers"); console.log(r.rows[0]); await c.end();'

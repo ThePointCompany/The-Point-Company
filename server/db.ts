@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -195,7 +195,7 @@ function presentDebt<
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      _db = drizzle(process.env.DATABASE_URL!);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
@@ -232,7 +232,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   await db
     .insert(users)
     .values(values)
-    .onDuplicateKeyUpdate({ set: updateSet });
+    .onConflictDoUpdate({ target: users.openId, set: updateSet });
 }
 
 export async function getUserByOpenId(openId: string) {
@@ -337,9 +337,9 @@ async function syncCustomersFromSales(db: any) {
         lastPurchase: null,
         createdAt: new Date(),
         updatedAt: new Date(),
-      });
+      }).returning({ id: customers.id });
       customer = {
-        id: Number(created[0].insertId),
+        id: Number(created[0].id),
         name,
         phone: sale.customerPhone || null,
       };
@@ -401,7 +401,7 @@ export async function ensureSeeded() {
           createdAt: now,
           updatedAt: now,
         }))
-      );
+      ).returning({ id: products.id });
     }
     if ((await count(customers)) === 0 && raw.customers.length) {
       await db.insert(customers).values(
@@ -416,7 +416,7 @@ export async function ensureSeeded() {
           createdAt: now,
           updatedAt: now,
         }))
-      );
+      ).returning({ id: customers.id });
     }
     const customerRows = await db
       .select({ id: customers.id, name: customers.name })
@@ -454,8 +454,8 @@ export async function ensureSeeded() {
           margin: total ? toMoney((profit / total) * 100) : "0.00",
           createdAt: now,
           updatedAt: now,
-        });
-        saleId = Number(inserted[0].insertId);
+        }).returning({ id: sales.id });
+        saleId = Number(inserted[0].id);
       }
       const itemExists = (
         await db
@@ -482,7 +482,7 @@ export async function ensureSeeded() {
           fromInventory: false,
           createdAt: now,
           updatedAt: now,
-        });
+        }).returning({ id: saleItems.id });
     }
     // Reconcile the historical Ads ledger on every startup. This is intentionally
     // idempotent: it restores deleted seed rows without duplicating rows that are
@@ -515,7 +515,7 @@ export async function ensureSeeded() {
           notes: a.notes ? String(a.notes) : null,
           createdAt: now,
           updatedAt: now,
-        });
+        }).returning({ id: adCampaigns.id });
       }
     }
     await db
@@ -536,7 +536,7 @@ export async function ensureSeeded() {
           createdAt: now,
           updatedAt: now,
         }))
-      );
+      ).returning({ id: expenses.id });
     if ((await count(loans)) === 0 && raw.loans.length)
       await db.insert(loans).values(
         raw.loans.map(l => ({
@@ -555,7 +555,7 @@ export async function ensureSeeded() {
           createdAt: now,
           updatedAt: now,
         }))
-      );
+      ).returning({ id: loans.id });
     if ((await count(objectives)) === 0 && raw.objectives.length)
       await db.insert(objectives).values(
         raw.objectives.map(o => ({
@@ -567,7 +567,7 @@ export async function ensureSeeded() {
           createdAt: now,
           updatedAt: now,
         }))
-      );
+      ).returning({ id: objectives.id });
     await syncCustomersFromSales(db);
     console.log(
       `[Database] Seed reconciliation complete: ${raw.products.length} products, ${raw.sales.length} historical sales.`
@@ -1076,8 +1076,8 @@ export async function createEditorProposal(input: {
     patch: input.patch,
     submittedBy: input.submittedBy || "Editor restringido",
     status: "proposed",
-  });
-  return Number(result[0].insertId);
+  }).returning({ id: editorProposals.id });
+  return Number(result[0].id);
 }
 
 export async function listObjectives() {
@@ -1118,8 +1118,8 @@ export async function createProduct(input: {
     minStock: input.minStock ?? 3,
     createdBy: input.userId,
     updatedBy: input.userId,
-  });
-  return Number(result[0].insertId);
+  }).returning({ id: products.id });
+  return Number(result[0].id);
 }
 
 const flavorCategories = new Set(["Vapes Descartables", "Vapers Descartables", "Vapers Recargables", "Esencias", "Silicone Cases", "Body Splash"]);
@@ -1171,9 +1171,9 @@ export async function createProductFlavor(input: { productId: number; name: stri
       await syncProductFlavorStock(tx, input.productId, input.userId);
       return existing.id;
     }
-    const result = await tx.insert(productFlavors).values({ productId: input.productId, name: input.name.trim(), stock: input.stock, minStock: input.minStock ?? 0, notes: input.notes || null, createdBy: input.userId, updatedBy: input.userId });
+    const result = await tx.insert(productFlavors).values({ productId: input.productId, name: input.name.trim(), stock: input.stock, minStock: input.minStock ?? 0, notes: input.notes || null, createdBy: input.userId, updatedBy: input.userId }).returning({ id: productFlavors.id });
     await syncProductFlavorStock(tx, input.productId, input.userId);
-    return Number(result[0].insertId);
+    return Number(result[0].id);
   });
 }
 
@@ -1241,7 +1241,7 @@ export async function updateProduct(
         notes: "Ajuste desde edición del producto",
         createdBy: input.userId,
         updatedBy: input.userId,
-      });
+      }).returning({ id: stockMovements.id });
     return { id };
   });
 }
@@ -1386,7 +1386,7 @@ export async function updateSale(
             notes: "Venta editada",
             createdBy: input.userId,
             updatedBy: input.userId,
-          });
+          }).returning({ id: stockMovements.id });
         }
         await tx.insert(saleItems).values({
           saleId: id,
@@ -1404,7 +1404,7 @@ export async function updateSale(
           supplier: item.supplier || null,
           createdBy: input.userId,
           updatedBy: input.userId,
-        });
+        }).returning({ id: saleItems.id });
       }
     }
     const profit = costKnown ? finalTotal - finalCost : 0;
@@ -1567,7 +1567,7 @@ export async function adjustStock(input: {
       notes: input.notes,
       createdBy: input.userId,
       updatedBy: input.userId,
-    });
+    }).returning({ id: stockMovements.id });
     return { stock: next };
   });
 }
@@ -1708,8 +1708,8 @@ export async function createSale(input: {
           lastPurchase: null,
           createdBy: input.userId,
           updatedBy: input.userId,
-        });
-        resolvedCustomerId = Number(created[0].insertId);
+        }).returning({ id: customers.id });
+        resolvedCustomerId = Number(created[0].id);
       } else if (customer) {
         resolvedCustomerId = customer.id;
         resolvedCustomerName ||= customer.name;
@@ -1747,8 +1747,8 @@ export async function createSale(input: {
           .join(" · "),
       createdBy: input.userId,
       updatedBy: input.userId,
-    });
-    const saleId = Number(inserted[0].insertId);
+    }).returning({ id: sales.id });
+    const saleId = Number(inserted[0].id);
     for (const p of prepared) {
       const { item, cost, itemCostKnown, product, containerProduct, decantMl, decantBottleDeduction, decantRemainderMl, decantRemainderCost } = p;
       await tx.insert(saleItems).values({
@@ -1769,7 +1769,7 @@ export async function createSale(input: {
         supplier: item.supplier,
         createdBy: input.userId,
         updatedBy: input.userId,
-      });
+      }).returning({ id: saleItems.id });
       if (product && item.fromInventory) {
         if (item.flavorId) {
           await tx.update(productFlavors).set({ stock: sql`${productFlavors.stock} - ${item.quantity}`, updatedBy: input.userId }).where(and(eq(productFlavors.id, item.flavorId), eq(productFlavors.productId, product.id)));
@@ -1777,7 +1777,7 @@ export async function createSale(input: {
         } else {
           if (decantBottleDeduction > 0) {
             await tx.update(products).set({ stock: product.stock - decantBottleDeduction, updatedBy: input.userId }).where(eq(products.id, product.id));
-            await tx.insert(stockMovements).values({ productId: product.id, type: "sale", quantity: -decantBottleDeduction, unitCost: toMoney(Number(product.cost)), referenceId: saleId, notes: decantMl > 0 ? "Unidad utilizada para decant; se conserva el remanente como subproducto" : undefined, createdBy: input.userId, updatedBy: input.userId });
+            await tx.insert(stockMovements).values({ productId: product.id, type: "sale", quantity: -decantBottleDeduction, unitCost: toMoney(Number(product.cost)), referenceId: saleId, notes: decantMl > 0 ? "Unidad utilizada para decant; se conserva el remanente como subproducto" : undefined, createdBy: input.userId, updatedBy: input.userId }).returning({ id: stockMovements.id });
             if (decantMl > 0 && decantRemainderMl > 0) {
               const baseName = product.name.replace(/\s*\(\s*\d+(?:[.,]\d+)?\s*ml\s*\)\s*$/i, "").trim();
               const remainderName = `${baseName} (${decantRemainderMl}ml)`;
@@ -1787,16 +1787,16 @@ export async function createSale(input: {
                 remainderProductId = existingRemainder.id;
                 await tx.update(products).set({ stock: sql`${products.stock} + 1`, cost: toMoney(decantRemainderCost), updatedBy: input.userId }).where(eq(products.id, existingRemainder.id));
               } else {
-                const createdRemainder = await tx.insert(products).values({ name: remainderName, category: product.category, supplier: product.supplier, stock: 1, cost: toMoney(decantRemainderCost), minStock: 0, notes: `Subproducto remanente de ${baseName}`, createdBy: input.userId, updatedBy: input.userId });
-                remainderProductId = Number(createdRemainder[0].insertId);
+                const createdRemainder = await tx.insert(products).values({ name: remainderName, category: product.category, supplier: product.supplier, stock: 1, cost: toMoney(decantRemainderCost), minStock: 0, notes: `Subproducto remanente de ${baseName}`, createdBy: input.userId, updatedBy: input.userId }).returning({ id: products.id });
+                remainderProductId = Number(createdRemainder[0].id);
               }
-              await tx.insert(stockMovements).values({ productId: remainderProductId, type: "adjustment", quantity: 1, unitCost: toMoney(decantRemainderCost), referenceId: saleId, notes: `Remanente de ${decantRemainderMl} ml tras decantar ${decantMl} ml`, createdBy: input.userId, updatedBy: input.userId });
+              await tx.insert(stockMovements).values({ productId: remainderProductId, type: "adjustment", quantity: 1, unitCost: toMoney(decantRemainderCost), referenceId: saleId, notes: `Remanente de ${decantRemainderMl} ml tras decantar ${decantMl} ml`, createdBy: input.userId, updatedBy: input.userId }).returning({ id: stockMovements.id });
             }
           }
         }
         if (containerProduct && decantMl > 0) {
           await tx.update(products).set({ stock: sql`${products.stock} - 1`, updatedBy: input.userId }).where(eq(products.id, containerProduct.id));
-          await tx.insert(stockMovements).values({ productId: containerProduct.id, type: "sale", quantity: -1, unitCost: toMoney(Number(containerProduct.cost)), referenceId: saleId, notes: "Envase usado en decant", createdBy: input.userId, updatedBy: input.userId });
+          await tx.insert(stockMovements).values({ productId: containerProduct.id, type: "sale", quantity: -1, unitCost: toMoney(Number(containerProduct.cost)), referenceId: saleId, notes: "Envase usado en decant", createdBy: input.userId, updatedBy: input.userId }).returning({ id: stockMovements.id });
         }
         if (!decantMl) await tx.insert(stockMovements).values({
           productId: product.id,
@@ -1806,7 +1806,7 @@ export async function createSale(input: {
           referenceId: saleId,
           createdBy: input.userId,
           updatedBy: input.userId,
-        });
+        }).returning({ id: stockMovements.id });
       }
     }
     if (resolvedCustomerId) await refreshCustomerStats(tx, resolvedCustomerId);
@@ -1824,8 +1824,8 @@ export async function createSale(input: {
         notes: "Creado automáticamente al registrar una venta con pago parcial",
         createdBy: input.userId,
         updatedBy: input.userId,
-      });
-      receivableId = Number(receivable[0].insertId);
+      }).returning({ id: receivables.id });
+      receivableId = Number(receivable[0].id);
     }
     return {
       saleId,
@@ -1865,8 +1865,8 @@ export async function createExpense(input: {
     notes: input.notes,
     createdBy: input.userId,
     updatedBy: input.userId,
-  });
-  return Number(result[0].insertId);
+  }).returning({ id: expenses.id });
+  return Number(result[0].id);
 }
 
 export async function createLoan(input: {
@@ -1934,8 +1934,8 @@ export async function createLoan(input: {
     notes: input.notes,
     createdBy: input.userId,
     updatedBy: input.userId,
-  });
-  return Number(result[0].insertId);
+  }).returning({ id: loans.id });
+  return Number(result[0].id);
 }
 
 async function recordLoanSettlementInterest(
@@ -1976,7 +1976,7 @@ async function recordLoanSettlementInterest(
     notes: `Interés reconocido al saldar compromiso #${row.id}`,
     createdBy: userId,
     updatedBy: userId,
-  });
+  }).returning({ id: expenses.id });
   return pendingInterest;
 }
 
@@ -2043,7 +2043,7 @@ export async function applyLoanInterest(id: number, userId?: number) {
       notes: `Aplicado a la deuda #${id} (${row.interestUnit === "usd" ? "USD" : "%"} ${row.interestRate} ${row.interestPeriod}; base: ${row.interestUnit === "percent" && row.interestBase === "initial_principal" ? "inicial" : "saldo activo"})`,
       createdBy: userId,
       updatedBy: userId,
-    });
+    }).returning({ id: expenses.id });
     return { id, interest, balance: nextBalance };
   });
 }
@@ -2071,8 +2071,8 @@ export async function createReceivable(input: {
     notes: input.notes,
     createdBy: input.userId,
     updatedBy: input.userId,
-  });
-  return Number(result[0].insertId);
+  }).returning({ id: receivables.id });
+  return Number(result[0].id);
 }
 
 export async function payReceivable(
@@ -2309,8 +2309,8 @@ export async function createAd(input: {
     notes: input.notes,
     createdBy: input.userId,
     updatedBy: input.userId,
-  });
-  return Number(result[0].insertId);
+  }).returning({ id: adCampaigns.id });
+  return Number(result[0].id);
 }
 
 export async function updateAd(

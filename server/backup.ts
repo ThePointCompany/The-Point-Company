@@ -70,13 +70,10 @@ export async function saveBackupSchedule(taskUid: string) {
     cronExpression: "0 59 23 * * *",
     timezone: ARGENTINA_TIME_ZONE,
     enabled: true,
-  }).onDuplicateKeyUpdate({
-    set: {
-      taskUid,
-      enabled: true,
-      updatedAt: new Date(),
-    },
-  });
+  }).onConflictDoUpdate({
+    target: backupSchedules.id,
+    set: { taskUid, enabled: true, updatedAt: new Date() },
+  }).returning({ id: backupSchedules.id });
 }
 
 async function collectTables() {
@@ -205,7 +202,8 @@ export async function createDailyBackup(taskUid?: string): Promise<BackupResult>
     rowCount,
     status,
     error,
-  }).onDuplicateKeyUpdate({
+  }).onConflictDoUpdate({
+    target: backupSnapshots.backupDate,
     set: {
       storageKey: storedXlsx.key,
       storageUrl: storedJson.key,
@@ -215,7 +213,7 @@ export async function createDailyBackup(taskUid?: string): Promise<BackupResult>
       error,
       createdAt: new Date(),
     },
-  });
+  }).returning({ id: backupSnapshots.id });
   if (taskUid) {
     await db.update(backupSchedules).set({ lastRunAt: new Date() }).where(eq(backupSchedules.taskUid, taskUid));
   }

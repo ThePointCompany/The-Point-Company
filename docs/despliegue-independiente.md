@@ -1,55 +1,71 @@
-# The Point Company en un servidor propio (Render + Aiven), sin depender de Manus
+# The Point Company fuera de Manus (Render + Neon + GitHub)
 
-El código y los respaldos viven en tu GitHub (ThePointCompany). El sistema corre en Render
-(plan gratuito) y la base de datos MySQL en Aiven (plan gratuito). Todos los días, a las 23:59
-(hora de Argentina), GitHub Actions pide el respaldo; el sistema genera el Excel y lo guarda en
-el repositorio privado `ThePointCompany/ThePointCompany-backups` (carpeta `daily`).
+El código queda en tu GitHub y la aplicación corre en Render. La base de datos usa PostgreSQL gratuito de Neon y los respaldos diarios se guardan en tu repositorio privado `ThePointCompany/ThePointCompany-backups`.
 
-## 1. Token de GitHub
+## 1. Crear la base de datos gratuita
 
-github.com → foto → Settings → Developer settings → Personal access tokens → **Tokens (classic)**
-→ Generate new token (classic) → vencimiento 1 año → tildar **repo** → Generate token.
-Copiar el token (empieza con `ghp_`). Se usa en los pasos 3, 4 y 5.
+1. Entrá a [neon.tech](https://neon.tech) y creá una cuenta con tu GitHub.
+2. Creá un proyecto nuevo, por ejemplo `the-point-company`.
+3. Copiá la **connection string** que muestra Neon. Tiene este formato:
+   `postgresql://usuario:contraseña@host/base?sslmode=require`.
+4. No pegues esa dirección en el chat; se carga solamente como secreto en Render y GitHub Actions.
 
-## 2. Base de datos gratis (Aiven)
+## 2. Crear el token privado de respaldos
 
-1. aiven.io → crear cuenta gratis → New service → **MySQL** → plan **Free**.
-2. Cuando esté activa, en Overview copiar el **Service URI** (`mysql://usuario:clave@host:puerto/defaultdb?ssl-mode=REQUIRED`).
-3. El nombre de la base es `defaultdb`.
+En GitHub → foto de perfil → Settings → Developer settings → Personal access tokens → Fine-grained tokens:
 
-## 3. Servidor gratis (Render)
+- Elegí únicamente el repositorio privado `ThePointCompany/ThePointCompany-backups`.
+- Otorgá permiso **Contents: Read and write**.
+- Copiá el token una sola vez y guardalo en un administrador de contraseñas.
 
-1. render.com → crear cuenta con GitHub → New → **Blueprint** → elegir el repositorio `The-Point-Company`.
-2. Render lee `render.yaml` y pide las variables:
-   - `DATABASE_URL`: el Service URI de Aiven (del paso 2).
-   - `THE_POINT_SHARED_PASSWORD`: contraseña de los socios.
+## 3. Conectar Render con tu repositorio
+
+1. Entrá a [render.com](https://render.com) e iniciá sesión con GitHub.
+2. Elegí **New → Blueprint**.
+3. Seleccioná `ThePointCompany/The-Point-Company`, rama `main`.
+4. Render leerá `render.yaml`. Completá estas variables:
+   - `DATABASE_URL`: la connection string de Neon.
+   - `THE_POINT_SHARED_PASSWORD`: contraseña principal.
    - `THE_POINT_EDITOR_PASSWORD`: contraseña del editor restringido.
-   - `GITHUB_BACKUP_TOKEN`: el token del paso 1.
-   - `BACKUP_TRIGGER_SECRET`: cualquier frase larga (la misma en GitHub, paso 5).
-3. Deploy. La dirección queda como `https://the-point-company.onrender.com`.
+   - `GITHUB_BACKUP_TOKEN`: token de GitHub.
+   - `JWT_SECRET`: una cadena larga aleatoria.
+   - `BACKUP_TRIGGER_SECRET`: otra cadena larga aleatoria.
+5. Ejecutá el deploy. La aplicación puede tardar unos segundos en despertar porque Render Free se duerme cuando no se usa.
 
-## 4. Importar tus datos (una sola vez)
+## 4. Importar los datos originales
 
-GitHub → repositorio `The-Point-Company` → Settings → Secrets and variables → Actions →
-New repository secret:
-- `DATABASE_URL` (igual que en Render)
-- `GITHUB_BACKUP_TOKEN` (token del paso 1)
+En el repositorio `ThePointCompany/The-Point-Company` → Settings → Secrets and variables → Actions, creá:
 
-Después: pestaña **Actions** → “Importar datos del VPS a la base nueva” → **Run workflow**.
-Al final el log muestra los totales (productos 128, ventas 109, clientes 85).
+- `DATABASE_URL`: la misma connection string de Neon.
+- `GITHUB_BACKUP_TOKEN`: el token de GitHub.
 
-## 5. Respaldo diario automático
+Después abrí Actions → **Importar datos del respaldo a PostgreSQL** → Run workflow. El workflow descarga el JSON del repositorio privado, crea las tablas y carga los datos conservando los identificadores. Debe mostrar aproximadamente:
 
-En el mismo lugar (Secrets):
-- `APP_URL`: la dirección de Render, por ejemplo `https://the-point-company.onrender.com`
-- `BACKUP_TRIGGER_SECRET`: la misma frase larga del paso 3
+- 128 productos
+- 138 variantes
+- 85 clientes
+- 109 ventas
+- 311 ítems de venta
+- 367 movimientos de stock
+- 38 gastos
+- 8 préstamos
+- 8 cuentas por cobrar
 
-Listo: “Respaldo diario en Excel” corre todos los días a las 02:59 UTC (23:59 en Argentina) y
-también se puede lanzar a mano desde Actions → Run workflow.
+El workflow se detiene si la tabla `sales` ya tiene datos, para evitar duplicados.
 
-## Notas
+## 5. Activar respaldos diarios
 
-- El plan gratuito de Render “duerme” el servidor cuando nadie lo usa: la primera visita del día
-  puede tardar 30–60 segundos en cargar.
-- Si cambiás la contraseña, actualizá `THE_POINT_SHARED_PASSWORD` en Render y redeploy.
-- Instalar en el celular: abrir la dirección en Chrome → menú → “Instalar app” (o “Agregar a pantalla de inicio”).
+En los secretos de Actions agregá también:
+
+- `APP_URL`: la URL pública de Render.
+- `BACKUP_TRIGGER_SECRET`: exactamente el mismo valor configurado en Render.
+
+El workflow diario se ejecuta a las 02:59 UTC, que corresponde a las 23:59 en Argentina. También se puede iniciar manualmente desde Actions. Cada ejecución genera JSON, Excel y sus hashes SHA-256 en el repositorio privado de respaldos.
+
+## 6. Usarlo desde el celular
+
+Abrí la URL de Render en Chrome, iniciá sesión con la contraseña principal y elegí **Agregar a pantalla de inicio**. El sistema es responsive y funciona desde el teléfono.
+
+## Importante
+
+No se debe considerar terminada la migración hasta comprobar que Render responde, Neon contiene los datos importados, el acceso móvil funciona y Actions generó al menos un archivo Excel válido. Manus no es el destino final de este despliegue.

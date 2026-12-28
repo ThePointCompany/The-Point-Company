@@ -1,82 +1,12 @@
 {
   "version": "7",
-  "dialect": "mysql",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "5",
-      "when": 1788785580464,
-      "tag": "0000_initial_users",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "5",
-      "when": 1791510788950,
-      "tag": "0001_talented_wiccan",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "5",
-      "when": 1791510916089,
-      "tag": "0002_outgoing_lady_vermin",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "5",
-      "when": 1791511140644,
-      "tag": "0003_brainy_pepper_potts",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "5",
-      "when": 1791511329957,
-      "tag": "0004_sharp_kronos",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "5",
-      "when": 1792898449462,
-      "tag": "0005_thankful_sunspot",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "5",
-      "when": 1793071916043,
-      "tag": "0006_chilly_silver_fox",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "5",
-      "when": 1793470446028,
-      "tag": "0007_dear_may_parker",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "5",
-      "when": 1793662926977,
-      "tag": "0008_chunky_surge",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "5",
-      "when": 1793728018204,
-      "tag": "0009_small_micromax",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "5",
-      "when": 1795316095896,
-      "tag": "0010_good_lizard",
+      "version": "7",
+      "when": 1798474937418,
+      "tag": "0000_clear_black_panther",
       "breakpoints": true
     }
   ]
