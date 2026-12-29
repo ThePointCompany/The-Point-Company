@@ -35,7 +35,7 @@ jobs:
       - name: Generar y subir el respaldo directamente a GitHub
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          GITHUB_BACKUP_TOKEN: ${{ github.token }}
+          GITHUB_BACKUP_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_BACKUP_REPO: ThePointCompany/The-Point-Company
           GITHUB_BACKUP_BRANCH: main
           GITHUB_BACKUP_FOLDER: daily
