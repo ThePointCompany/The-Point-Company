@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   backup:
@@ -35,14 +35,14 @@ jobs:
       - name: Generar y subir el respaldo directamente a GitHub
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          GITHUB_BACKUP_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
-          GITHUB_BACKUP_REPO: ThePointCompany/ThePointCompany-backups
+          GITHUB_BACKUP_TOKEN: ${{ github.token }}
+          GITHUB_BACKUP_REPO: ThePointCompany/The-Point-Company
           GITHUB_BACKUP_BRANCH: main
           GITHUB_BACKUP_FOLDER: daily
         run: |
           set -euo pipefail
-          if [ -z "${DATABASE_URL}" ] || [ -z "${GITHUB_BACKUP_TOKEN}" ]; then
-            echo "Faltan DATABASE_URL o BACKUP_REPO_TOKEN en Settings > Secrets and variables > Actions."
+          if [ -z "${DATABASE_URL}" ]; then
+            echo "Falta DATABASE_URL en Settings > Secrets and variables > Actions."
             exit 1
           fi
           pnpm exec tsx scripts/run-daily-backup.ts
