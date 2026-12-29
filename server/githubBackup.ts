@@ -44,7 +44,9 @@ async function putFile(path: string, content: Buffer | string, message: string) 
     method: "PUT",
     body: JSON.stringify({
       message,
-      content: content.toString("base64"),
+      content: Buffer.isBuffer(content)
+        ? content.toString("base64")
+        : Buffer.from(content, "utf8").toString("base64"),
       branch: ENV.githubBackupBranch,
       ...(existing?.sha ? { sha: existing.sha } : {}),
     }),
