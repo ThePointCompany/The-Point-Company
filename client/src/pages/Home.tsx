@@ -2427,6 +2427,16 @@ export default function Home() {
     (a: number, x: any) => a + Number(x.balance || 0),
     0
   );
+  const ownerContribution = (loans.data ?? [])
+    .filter((loan: any) => String(loan.counterparty || "").trim().toLocaleLowerCase("es-AR").includes("leonel"))
+    .reduce((a: number, loan: any) => a + Math.max(0, Number(loan.balance || 0)), 0);
+  const merchandisePayable = (loans.data ?? [])
+    .filter((loan: any) => loan.kind === "payable_merch" && Number(loan.balance || 0) > 0)
+    .reduce((a: number, loan: any) => a + Number(loan.balance || 0), 0);
+  const businessAssets = Number(inventoryCapital.totalCapital || 0) + receivableTotal;
+  const netBusinessValue = businessAssets - outstanding;
+  const valueWithoutOwnerFinancing = businessAssets - Math.max(0, outstanding - ownerContribution);
+  const valueAfterMerchandisePayable = businessAssets - merchandisePayable;
   const open = (kind: string, item?: any) => setModal({ kind, data: item });
   return (
     <div className="app-shell">
@@ -2662,6 +2672,36 @@ export default function Home() {
                       : "Sin ventas suficientes"
                   }
                   icon={LineChartIcon}
+                />
+              </div>
+              <div className="advanced-grid valuation-grid">
+                <MetricCard
+                  label="Valorización neta"
+                  value={money(netBusinessValue)}
+                  helper="inventario + por cobrar − todas las deudas"
+                  tone={netBusinessValue >= 0 ? "green" : "red"}
+                  icon={CircleDollarSign}
+                />
+                <MetricCard
+                  label="Valor sin deuda del dueño"
+                  value={money(valueWithoutOwnerFinancing)}
+                  helper={`excluye el aporte pendiente de Leonel · ${money(ownerContribution)}`}
+                  tone={valueWithoutOwnerFinancing >= 0 ? "green" : "red"}
+                  icon={Users}
+                />
+                <MetricCard
+                  label="Valor con mercadería pendiente"
+                  value={money(valueAfterMerchandisePayable)}
+                  helper={`descuenta solo mercadería a pagar · ${money(merchandisePayable)}`}
+                  tone={valueAfterMerchandisePayable >= 0 ? "green" : "red"}
+                  icon={Package}
+                />
+                <MetricCard
+                  label="Aporte del dueño"
+                  value={money(ownerContribution)}
+                  helper="saldo pendiente identificado como Leonel"
+                  tone="sand"
+                  icon={Wallet}
                 />
               </div>
               <section className="panel capital-panel">
@@ -4046,7 +4086,7 @@ function FinanceView({
         </section>
         <section className="panel table-panel">
           <SectionHeader
-            eyebrow="mercadería a pagar"
+            eyebrow="obligaciones y compromisos"
             title="Compromisos"
             action="Nuevo"
             onAction={onAddLoan}
