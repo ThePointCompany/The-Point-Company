@@ -2843,6 +2843,28 @@ export default function Home() {
           onDone={refresh}
         />
       )}
+      <nav className="mobile-quick-nav" aria-label="Accesos rápidos">
+        <button className={active === "dashboard" ? "active" : ""} onClick={() => setActive("dashboard")}>
+          <LayoutDashboard size={17} />
+          <span>Resumen</span>
+        </button>
+        <button className="quick-sale" onClick={() => open("sale")}>
+          <Plus size={19} />
+          <span>Vender</span>
+        </button>
+        <button className={active === "inventory" ? "active" : ""} onClick={() => setActive("inventory")}>
+          <Boxes size={17} />
+          <span>Stock</span>
+        </button>
+        <button className={active === "customers" ? "active" : ""} onClick={() => setActive("customers")}>
+          <Users size={17} />
+          <span>Clientes</span>
+        </button>
+        <button className={active === "finance" ? "active" : ""} onClick={() => setActive("finance")}>
+          <Wallet size={17} />
+          <span>Finanzas</span>
+        </button>
+      </nav>
     </div>
   );
 }
