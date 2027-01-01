@@ -34,6 +34,8 @@ body,.app-shell{background:var(--paper);color:var(--ink)}
 @media(max-width:420px){.projection-grid{grid-template-columns:1fr}.projection-card strong{font-size:21px}}
 
 .soft-status{background:#243438;color:#a5b9b3}
+.valuation-highlight{display:grid;grid-template-columns:1fr;margin-bottom:15px}.valuation-highlight .metric-card{min-height:155px;padding:23px 25px}.valuation-highlight .metric-card>strong{font-size:34px}.valuation-highlight .metric-foot{font-size:11px}.valuation-highlight .metric-icon{width:36px;height:36px}.valuation-highlight .metric-icon svg{width:20px;height:20px}
+@media(max-width:760px){.valuation-highlight .metric-card{min-height:135px;padding:18px}.valuation-highlight .metric-card>strong{font-size:27px}}
 
 .order-ai-preview{background:#182b2f;border:1px solid #2d5354;border-radius:10px;padding:13px;display:grid;gap:8px}.order-ai-preview .section-header{margin-bottom:2px}.order-ai-preview h3{font:600 16px Georgia,serif;margin:5px 0 0}.order-ai-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #294246;padding-top:9px}.order-ai-row>div{min-width:0}.order-ai-row strong,.order-ai-row small{display:block;overflow:hidden;text-overflow:ellipsis}.order-ai-row strong{font-size:11px}.order-ai-row small{color:#8da09b;font-size:10px;margin-top:3px;white-space:nowrap}.order-ai-row .status-tag{flex:none}
 
