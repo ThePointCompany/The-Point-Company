@@ -2446,6 +2446,19 @@ export default function Home() {
   const profitPerCustomer = data?.advanced?.activeCustomers
     ? periodNetProfit / Number(data.advanced.activeCustomers)
     : null;
+  const dailyRows = (data?.daily ?? []) as any[];
+  const bestDay = dailyRows.reduce((best, row) => !best || Number(row.revenue || 0) > Number(best.revenue || 0) ? row : best, null as any);
+  const worstDay = dailyRows.reduce((worst, row) => !worst || Number(row.revenue || 0) < Number(worst.revenue || 0) ? row : worst, null as any);
+  const periodFrom = range.from || "0000-01-01";
+  const periodTo = range.to || "9999-12-31";
+  const newCustomers = customerRows.filter(customer => String(customer.firstPurchase || "") >= periodFrom && String(customer.firstPurchase || "") < periodTo).length;
+  const inactiveCutoff = shiftDateKey(dateKeyInArgentina(), -30);
+  const inactiveCustomers = customerRows.filter(customer => customer.lastPurchase && String(customer.lastPurchase).slice(0, 10) < inactiveCutoff).length;
+  const activeCustomers = Number(data?.advanced?.activeCustomers || 0);
+  const ordersPerCustomer = activeCustomers > 0 ? periodOrders / activeCustomers : 0;
+  const stockRetailValue = inventoryRows.reduce((sum: number, product: any) => sum + Number(product.stock || 0) * Number(product.suggestedPrice || 0), 0);
+  const advertisingRoi = periodAdSpend > 0 ? (periodGrossProfit - periodAdSpend) / periodAdSpend : null;
+  const topProduct = (data?.topProducts ?? [])[0];
   const open = (kind: string, item?: any) => setModal({ kind, data: item });
   return (
     <div className="app-shell">
@@ -2721,6 +2734,73 @@ export default function Home() {
                   value={profitPerCustomer === null ? "—" : money(profitPerCustomer)}
                   helper={`${number(data?.advanced?.activeCustomers)} clientes activos`}
                   icon={Users}
+                />
+              </div>
+              <div className="advanced-grid business-metrics-grid">
+                <MetricCard
+                  label="Unidades vendidas"
+                  value={number(data?.summary?.units)}
+                  helper="unidades salidas del inventario en el período"
+                  icon={Boxes}
+                />
+                <MetricCard
+                  label="Mejor día de ventas"
+                  value={bestDay ? dateLabel(bestDay.day) : "—"}
+                  helper={bestDay ? `${money(bestDay.revenue)} facturados` : "Sin ventas en el período"}
+                  tone="green"
+                  icon={ArrowUpRight}
+                />
+                <MetricCard
+                  label="Día más flojo"
+                  value={worstDay ? dateLabel(worstDay.day) : "—"}
+                  helper={worstDay ? `${money(worstDay.revenue)} facturados` : "Sin ventas en el período"}
+                  icon={LineChartIcon}
+                />
+                <MetricCard
+                  label="Clientes nuevos"
+                  value={number(newCustomers)}
+                  helper="primera compra dentro del período"
+                  icon={Users}
+                />
+                <MetricCard
+                  label="Clientes inactivos"
+                  value={number(inactiveCustomers)}
+                  helper="más de 30 días sin comprar"
+                  tone={inactiveCustomers > 0 ? "sand" : "green"}
+                  icon={Users}
+                />
+                <MetricCard
+                  label="Ventas por cliente"
+                  value={ordersPerCustomer.toFixed(1)}
+                  helper="promedio de compras por cliente activo"
+                  icon={ShoppingCart}
+                />
+                <MetricCard
+                  label="Stock inmovilizado"
+                  value={money(inventoryCapital.totalCapital)}
+                  helper="costo de compra del stock actual"
+                  tone="sand"
+                  icon={Package}
+                />
+                <MetricCard
+                  label="Inventario a precio de venta"
+                  value={stockRetailValue > 0 ? money(stockRetailValue) : "—"}
+                  helper={stockRetailValue > 0 ? "valor potencial del stock actual" : "Faltan precios sugeridos"}
+                  tone="sand"
+                  icon={CircleDollarSign}
+                />
+                <MetricCard
+                  label="Retorno de publicidad"
+                  value={advertisingRoi === null ? "—" : `${advertisingRoi.toFixed(1)}x`}
+                  helper={periodAdSpend > 0 ? "(ganancia bruta − publicidad) / publicidad" : "Sin gasto publicitario en el período"}
+                  tone="green"
+                  icon={Megaphone}
+                />
+                <MetricCard
+                  label="Producto más vendido"
+                  value={topProduct?.name || "—"}
+                  helper={topProduct ? `${number(topProduct.units)} unidades · ${money(topProduct.profit)} ganancia` : "Sin ventas en el período"}
+                  icon={Package}
                 />
               </div>
               <section className="panel capital-panel">
