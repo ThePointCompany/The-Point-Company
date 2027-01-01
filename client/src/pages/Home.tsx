@@ -3690,6 +3690,19 @@ function CustomersView({
   const [customerSearch, setCustomerSearch] = useState("");
   const [purchaseCustomer, setPurchaseCustomer] = useState<any | null>(null);
   const normalizedSearch = customerSearch.trim().toLocaleLowerCase("es-AR");
+  const customerSales = (customer: any) => {
+    const customerName = String(customer.name || "").trim().toLocaleLowerCase("es-AR");
+    const customerPhone = String(customer.phone || "").replace(/\D/g, "");
+    return sales.filter(sale => {
+      if (String(sale.customerId) === String(customer.id)) return true;
+      const saleName = String(sale.customerName || "").trim().toLocaleLowerCase("es-AR");
+      const salePhone = String(sale.customerPhone || "").replace(/\D/g, "");
+      return Boolean(
+        (customerName && saleName && customerName === saleName) ||
+        (customerPhone && salePhone && customerPhone === salePhone)
+      );
+    });
+  };
   const visibleCustomers = customers.filter(customer =>
     `${customer.name} ${customer.phone || ""}`
       .toLocaleLowerCase("es-AR")
@@ -3747,10 +3760,9 @@ function CustomersView({
             </thead>
             <tbody>
               {visibleCustomers.map(c => {
-                const customerPurchases = sales
-                  .filter(sale => String(sale.customerId) === String(c.id))
+                const customerPurchases = customerSales(c)
                   .slice()
-                  .sort((a, b) => new Date(b.saleDate).getTime() - new Date(a.saleDate).getTime());
+                  .sort((a, b) => new Date(String(b.saleDate || b.date || "")).getTime() - new Date(String(a.saleDate || a.date || "")).getTime());
                 const days = c.lastPurchase
                   ? Math.max(
                       0,
@@ -3826,10 +3838,9 @@ function CustomersView({
       {purchaseCustomer && (
         <Modal title={`Compras de ${purchaseCustomer.name}`} onClose={() => setPurchaseCustomer(null)} wide>
           <div className="purchase-history">
-            {sales
-              .filter(sale => String(sale.customerId) === String(purchaseCustomer.id))
+            {customerSales(purchaseCustomer)
               .slice()
-              .sort((a, b) => new Date(b.saleDate).getTime() - new Date(a.saleDate).getTime())
+              .sort((a, b) => new Date(String(b.saleDate || b.date || "")).getTime() - new Date(String(a.saleDate || a.date || "")).getTime())
               .map(sale => (
                 <article className="purchase-card" key={sale.id}>
                   <div className="purchase-card-head">
@@ -3851,7 +3862,7 @@ function CustomersView({
                   </ul>
                 </article>
               ))}
-            {sales.filter(sale => String(sale.customerId) === String(purchaseCustomer.id)).length === 0 && (
+            {customerSales(purchaseCustomer).length === 0 && (
               <div className="empty-state compact-empty"><ShoppingCart size={18} /><p>Este cliente todavía no tiene compras registradas.</p></div>
             )}
           </div>
