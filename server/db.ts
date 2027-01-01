@@ -1777,7 +1777,7 @@ export async function createSale(input: {
         } else {
           if (decantBottleDeduction > 0) {
             await tx.update(products).set({ stock: product.stock - decantBottleDeduction, updatedBy: input.userId }).where(eq(products.id, product.id));
-            await tx.insert(stockMovements).values({ productId: product.id, type: "sale", quantity: -decantBottleDeduction, unitCost: toMoney(Number(product.cost)), referenceId: saleId, notes: decantMl > 0 ? "Unidad utilizada para decant; se conserva el remanente como subproducto" : undefined, createdBy: input.userId, updatedBy: input.userId }).returning({ id: stockMovements.id });
+            if (decantMl > 0) await tx.insert(stockMovements).values({ productId: product.id, type: "sale", quantity: -decantBottleDeduction, unitCost: toMoney(Number(product.cost)), notes: "Unidad utilizada para decant; se conserva el remanente como subproducto", referenceId: saleId, createdBy: input.userId, updatedBy: input.userId }).returning({ id: stockMovements.id });
             if (decantMl > 0 && decantRemainderMl > 0) {
               const baseName = product.name.replace(/\s*\(\s*\d+(?:[.,]\d+)?\s*ml\s*\)\s*$/i, "").trim();
               const remainderName = `${baseName} (${decantRemainderMl}ml)`;
