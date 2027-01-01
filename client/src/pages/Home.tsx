@@ -42,8 +42,6 @@ import {
   X,
   MessageCircle,
   TrendingUp,
-  Volume2,
-  VolumeX,
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
@@ -52,27 +50,6 @@ import { getInventoryCapitalBreakdown } from "@/lib/inventoryCapital";
 
 const money = (value: unknown, currency = "USD") =>
   `${currency === "USD" ? "US$" : "$"}${Number(value ?? 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const UI_SOUND_KEY = "the-point-ui-sounds-v1";
-const playUiSound = (kind: "success" | "match" | "copy" | "warning") => {
-  if (typeof window === "undefined" || localStorage.getItem(UI_SOUND_KEY) === "off") return;
-  const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-  if (!AudioContextClass) return;
-  const context = new AudioContextClass();
-  const oscillator = context.createOscillator();
-  const gain = context.createGain();
-  const tones = { success: [523.25, 659.25], match: [392, 523.25], copy: [659.25, 783.99], warning: [220, 185] }[kind];
-  const now = context.currentTime;
-  oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(tones[0], now);
-  oscillator.frequency.setValueAtTime(tones[1], now + 0.09);
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.045, now + 0.015);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-  oscillator.connect(gain).connect(context.destination);
-  oscillator.start(now);
-  oscillator.stop(now + 0.2);
-  window.setTimeout(() => context.close(), 260);
-};
 const number = (value: unknown) => Number(value ?? 0).toLocaleString("es-AR");
 const decantBottleVolumes: Record<string, number> = {
   "bharara king": 95,
@@ -534,7 +511,6 @@ function SaleForm({
   const flavors = trpc.business.allProductFlavors.useQuery(undefined, { staleTime: 0, refetchOnMount: true });
   const createSale = trpc.business.createSale.useMutation({
     onSuccess: r => {
-      playUiSound("success");
       toast.success(
         r.balance > 0
           ? `Venta guardada · queda ${money(r.balance)} en Deudores`
@@ -631,7 +607,6 @@ function SaleForm({
     const parsed = interpretOrderLocally(rawOrder, products);
     if (!parsed.length) return toast.error("Pegá un pedido para interpretarlo");
     setSaleInterpretations(parsed);
-    playUiSound(parsed.some(item => !item.product) ? "warning" : "match");
     toast.success("Revisá las coincidencias antes de cargarlas en la venta");
   };
   const applySaleInterpretation = () => {
@@ -1079,7 +1054,7 @@ function SaleForm({
         <div className="order-preview sale-whatsapp-preview">
           <div className="section-header"><div><span className="eyebrow">mensaje listo</span><h3>Texto para WhatsApp</h3></div><strong>{money(total)}</strong></div>
           <pre>{whatsappText}</pre>
-          <button type="button" className="button secondary" onClick={() => navigator.clipboard?.writeText(whatsappText).then(() => { playUiSound("copy"); toast.success("Texto copiado para WhatsApp"); })}><MessageCircle size={15} /> Copiar texto</button>
+          <button type="button" className="button secondary" onClick={() => navigator.clipboard?.writeText(whatsappText).then(() => toast.success("Texto copiado para WhatsApp"))}><MessageCircle size={15} /> Copiar texto</button>
         </div>
         <div className="modal-actions">
           <button type="button" className="button secondary" onClick={onClose}>
@@ -2263,16 +2238,6 @@ export default function Home() {
   const [period, setPeriod] = useState<PeriodKey>("month");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  useEffect(() => {
-    setSoundEnabled(localStorage.getItem(UI_SOUND_KEY) !== "off");
-  }, []);
-  const toggleSounds = () => {
-    const next = !soundEnabled;
-    setSoundEnabled(next);
-    localStorage.setItem(UI_SOUND_KEY, next ? "on" : "off");
-    if (next) playUiSound("match");
-  };
   const auth = trpc.auth.me.useQuery(undefined, {
     retry: false,
     staleTime: 0,
@@ -2536,9 +2501,6 @@ export default function Home() {
           </div>
           <div className="top-actions">
             <DollarTicker />
-            <button className="icon-button" title={soundEnabled ? "Silenciar sonidos" : "Activar sonidos"} aria-label={soundEnabled ? "Silenciar sonidos" : "Activar sonidos"} onClick={toggleSounds}>
-              {soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
-            </button>
             <button
               className="button secondary install-button"
               onClick={installApp}
@@ -2703,10 +2665,44 @@ export default function Home() {
                   icon={CircleDollarSign}
                 />
                 <MetricCard
+                  label="Unidades vendidas"
+                  value={number(data?.summary?.units)}
+                  helper="unidades vendidas en el período"
+                  icon={Boxes}
+                />
+                <MetricCard
                   label="Ventas por día"
                   value={averageOrdersPerDay.toFixed(1)}
                   helper={`${money(averageRevenuePerDay)} facturados por día`}
                   icon={ShoppingCart}
+                />
+                <MetricCard
+                  label="Mejor día de ventas"
+                  value={bestDay ? dateLabel(bestDay.day) : "—"}
+                  helper={bestDay ? `${money(bestDay.revenue)} facturados` : "Sin ventas en el período"}
+                  tone="green"
+                  icon={ArrowUpRight}
+                />
+                <MetricCard
+                  label="Día más flojo"
+                  value={worstDay ? dateLabel(worstDay.day) : "—"}
+                  helper={worstDay ? `${money(worstDay.revenue)} facturados` : "Sin ventas en el período"}
+                  icon={LineChartIcon}
+                />
+                <MetricCard
+                  label="Producto más vendido"
+                  value={topProduct?.name || "—"}
+                  helper={topProduct ? `${number(topProduct.units)} unidades · ${money(topProduct.profit)} ganancia` : "Sin ventas en el período"}
+                  icon={Package}
+                />
+              </div>
+              <div className="advanced-grid business-metrics-grid">
+                <MetricCard
+                  label="Margen neto"
+                  value={`${netMargin.toFixed(1)}%`}
+                  helper="ganancia neta / facturación"
+                  tone={netMargin >= 0 ? "green" : "red"}
+                  icon={LineChartIcon}
                 />
                 <MetricCard
                   label="Facturación / publicidad"
@@ -2723,11 +2719,11 @@ export default function Home() {
                   icon={ArrowUpRight}
                 />
                 <MetricCard
-                  label="Margen neto"
-                  value={`${netMargin.toFixed(1)}%`}
-                  helper="ganancia neta / facturación"
-                  tone={netMargin >= 0 ? "green" : "red"}
-                  icon={LineChartIcon}
+                  label="Retorno de publicidad"
+                  value={advertisingRoi === null ? "—" : `${advertisingRoi.toFixed(1)}x`}
+                  helper={periodAdSpend > 0 ? "(ganancia bruta − publicidad) / publicidad" : "Sin gasto publicitario en el período"}
+                  tone="green"
+                  icon={Megaphone}
                 />
                 <MetricCard
                   label="Ganancia por cliente"
@@ -2737,25 +2733,6 @@ export default function Home() {
                 />
               </div>
               <div className="advanced-grid business-metrics-grid">
-                <MetricCard
-                  label="Unidades vendidas"
-                  value={number(data?.summary?.units)}
-                  helper="unidades salidas del inventario en el período"
-                  icon={Boxes}
-                />
-                <MetricCard
-                  label="Mejor día de ventas"
-                  value={bestDay ? dateLabel(bestDay.day) : "—"}
-                  helper={bestDay ? `${money(bestDay.revenue)} facturados` : "Sin ventas en el período"}
-                  tone="green"
-                  icon={ArrowUpRight}
-                />
-                <MetricCard
-                  label="Día más flojo"
-                  value={worstDay ? dateLabel(worstDay.day) : "—"}
-                  helper={worstDay ? `${money(worstDay.revenue)} facturados` : "Sin ventas en el período"}
-                  icon={LineChartIcon}
-                />
                 <MetricCard
                   label="Clientes nuevos"
                   value={number(newCustomers)}
@@ -2789,18 +2766,13 @@ export default function Home() {
                   tone="sand"
                   icon={CircleDollarSign}
                 />
+              </div>
+              <div className="advanced-grid business-metrics-grid">
                 <MetricCard
-                  label="Retorno de publicidad"
-                  value={advertisingRoi === null ? "—" : `${advertisingRoi.toFixed(1)}x`}
-                  helper={periodAdSpend > 0 ? "(ganancia bruta − publicidad) / publicidad" : "Sin gasto publicitario en el período"}
-                  tone="green"
-                  icon={Megaphone}
-                />
-                <MetricCard
-                  label="Producto más vendido"
-                  value={topProduct?.name || "—"}
-                  helper={topProduct ? `${number(topProduct.units)} unidades · ${money(topProduct.profit)} ganancia` : "Sin ventas en el período"}
-                  icon={Package}
+                  label="Clientes activos"
+                  value={number(activeCustomers)}
+                  helper="clientes con compras en el período"
+                  icon={Users}
                 />
               </div>
               <section className="panel capital-panel">
