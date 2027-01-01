@@ -212,7 +212,6 @@ function SuggestedInput({
 const nav = [
   { id: "dashboard", label: "Resumen", icon: LayoutDashboard },
   { id: "sales", label: "Ventas", icon: ShoppingCart },
-  { id: "orders", label: "Pedidos", icon: ClipboardList },
   { id: "inventory", label: "Inventario", icon: Boxes },
   { id: "customers", label: "Clientes", icon: Users },
   { id: "finance", label: "Finanzas", icon: Wallet },
@@ -498,6 +497,8 @@ function SaleForm({
   const [customerId, setCustomerId] = useState("");
   const [customerName, setCustomerName] = useState(initialOrder?.customerName || "");
   const [phone, setPhone] = useState(initialOrder?.phone || "");
+  const [rawOrder, setRawOrder] = useState("");
+  const [saleInterpretations, setSaleInterpretations] = useState<OrderInterpretation[]>([]);
   const [paymentStatus, setPaymentStatus] = useState<"paid" | "partial">(
     "paid"
   );
@@ -575,6 +576,7 @@ function SaleForm({
   const paid =
     paymentStatus === "paid" ? total : Math.min(total, Number(paidAmount || 0));
   const balance = Math.max(0, total - paid);
+  const whatsappText = `PEDIDO${customerName.trim() ? ` DE ${customerName.trim().toUpperCase()}` : ""}\n\n${prepared.map(item => `*${item.quantity} ${item.line.description.trim() || item.selected?.name || "Producto"} - US$${item.unitPrice.toFixed(2)}*`).join("\n")}\n\n*TOTAL US$${total.toFixed(2)}*${phone.trim() ? `\n\nWhatsApp: ${phone.trim()}` : ""}`;
   const updateLine = (index: number, patch: Partial<SaleLine>) =>
     setLines(current =>
       current.map((line, i) => (i === index ? { ...line, ...patch } : line))
@@ -600,6 +602,23 @@ function SaleForm({
       setPhone(customer.phone || "");
       setCustomerSearch(customer.name);
     }
+  };
+  const interpretSaleOrder = () => {
+    const parsed = interpretOrderLocally(rawOrder, products);
+    if (!parsed.length) return toast.error("Pegá un pedido para interpretarlo");
+    setSaleInterpretations(parsed);
+    toast.success("Revisá las coincidencias antes de cargarlas en la venta");
+  };
+  const applySaleInterpretation = () => {
+    if (!saleInterpretations.length) return;
+    setLines(saleInterpretations.map(item => ({
+      ...emptyLine(),
+      productId: item.product?.id ? String(item.product.id) : "",
+      description: item.product?.name || item.source,
+      quantity: String(item.quantity),
+      unitPrice: String(item.price ?? Number(item.product?.suggestedPrice || item.product?.cost || 0)),
+    })));
+    toast.success("Productos cargados en la venta; revisá variantes y precios antes de guardar");
   };
   return (
     <Modal title="Cargar venta" onClose={onClose} wide>
@@ -677,6 +696,16 @@ function SaleForm({
             Agregá varias líneas del inventario o mercadería externa. Cada
             producto propio descuenta stock y conserva su costo histórico.
           </small>
+        </div>
+        <div className="sale-ai-box">
+          <div className="section-header">
+            <div><span className="eyebrow">carga rápida</span><h3>Interpretar pedido</h3></div>
+            <Sparkles size={18} />
+          </div>
+          <small>Pegá el mensaje como te llegó. La búsqueda es local y solo propone productos: nada se guarda hasta que confirmes la venta.</small>
+          <textarea value={rawOrder} onChange={e => setRawOrder(e.target.value)} placeholder={'Ejemplo:\nMandame 2 Hawas Fire, tres Yara Moi y un Amber Gold'} rows={3} />
+          <button type="button" className="button secondary" onClick={interpretSaleOrder}><Sparkles size={15} /> Interpretar pedido localmente</button>
+          {saleInterpretations.length > 0 && <div className="order-ai-preview"><div className="section-header"><div><span className="eyebrow">revisión previa</span><h3>Coincidencias encontradas</h3></div><button type="button" className="button primary" onClick={applySaleInterpretation}>Aplicar a la venta</button></div>{saleInterpretations.map((item, index) => <div className="order-ai-row" key={`${item.source}-${index}`}><div><strong>{item.quantity} × {item.source}</strong><small>{item.product ? `Encontrado: ${item.product.name}` : "No encontré una coincidencia segura; revisalo manualmente"}</small></div><span className={item.product ? "status-tag ok" : "status-tag warn"}>{item.product ? `${Math.round(item.score * 100)}%` : "Revisar"}</span></div>)}</div>}
         </div>
         <div className="sale-lines">
           {lines.map((line, index) => {
@@ -1021,6 +1050,11 @@ function SaleForm({
               ? `${total ? ((profit / total) * 100).toFixed(1) : "0.0"}% margen · costos anclados al guardar`
               : "La ganancia se calculará cuando cargues los costos"}
           </small>
+        </div>
+        <div className="order-preview sale-whatsapp-preview">
+          <div className="section-header"><div><span className="eyebrow">mensaje listo</span><h3>Texto para WhatsApp</h3></div><strong>{money(total)}</strong></div>
+          <pre>{whatsappText}</pre>
+          <button type="button" className="button secondary" onClick={() => navigator.clipboard?.writeText(whatsappText).then(() => toast.success("Texto copiado para WhatsApp"))}><MessageCircle size={15} /> Copiar texto</button>
         </div>
         <div className="modal-actions">
           <button type="button" className="button secondary" onClick={onClose}>
@@ -2460,9 +2494,7 @@ export default function Home() {
               onClick={() =>
                 active === "ads"
                   ? open("expense", { isAdvertising: true })
-                  : active === "orders"
-                    ? open("order")
-                    : open(active === "inventory" ? "product" : active === "finance" ? "expense" : "sale")
+                  : open(active === "inventory" ? "product" : active === "finance" ? "expense" : "sale")
               }
             >
               <Plus size={17} />
@@ -2470,11 +2502,9 @@ export default function Home() {
                 ? "Producto"
                 : active === "finance"
                   ? "Gasto"
-                  : active === "ads"
+                : active === "ads"
                     ? "Gasto Ads"
-                    : active === "orders"
-                      ? "Nuevo pedido"
-                      : "Cargar venta"}
+                    : "Cargar venta"}
             </button>
           </div>
         </header>
@@ -2751,15 +2781,6 @@ export default function Home() {
               onAdd={() => open("sale")}
               onEdit={item => open("saleEdit", item)}
               onDone={refresh}
-            />
-          )}
-          {active === "orders" && (
-            <OrdersView
-              products={inventoryRows}
-              customers={customerRows}
-              onNew={() => open("order")}
-              onEdit={item => open("order", item)}
-              onLoadSale={item => open("sale", { order: item })}
             />
           )}
           {active === "inventory" && (
