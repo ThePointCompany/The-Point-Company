@@ -2427,16 +2427,24 @@ export default function Home() {
     (a: number, x: any) => a + Number(x.balance || 0),
     0
   );
-  const ownerContribution = (loans.data ?? [])
-    .filter((loan: any) => String(loan.counterparty || "").trim().toLocaleLowerCase("es-AR").includes("leonel"))
-    .reduce((a: number, loan: any) => a + Math.max(0, Number(loan.balance || 0)), 0);
-  const merchandisePayable = (loans.data ?? [])
-    .filter((loan: any) => loan.kind === "payable_merch" && Number(loan.balance || 0) > 0)
-    .reduce((a: number, loan: any) => a + Number(loan.balance || 0), 0);
   const businessAssets = Number(inventoryCapital.totalCapital || 0) + receivableTotal;
   const netBusinessValue = businessAssets - outstanding;
-  const valueWithoutOwnerFinancing = businessAssets - Math.max(0, outstanding - ownerContribution);
-  const valueAfterMerchandisePayable = businessAssets - merchandisePayable;
+  const periodRevenue = Number(data?.summary?.revenue || 0);
+  const periodOrders = Number(data?.summary?.orders || 0);
+  const periodGrossProfit = Number(data?.summary?.profit || 0);
+  const periodAdSpend = Number(data?.ads?.total || 0);
+  const periodOperatingExpenses = Number(data?.expenses?.total || 0);
+  const periodDays = range.from && range.to
+    ? Math.max(1, Math.ceil((new Date(`${range.to}T00:00:00`).getTime() - new Date(`${range.from}T00:00:00`).getTime()) / 86400000))
+    : Math.max(1, Number(data?.daily?.length || 1));
+  const averageTicket = periodOrders > 0 ? periodRevenue / periodOrders : 0;
+  const averageOrdersPerDay = periodOrders / periodDays;
+  const averageRevenuePerDay = periodRevenue / periodDays;
+  const netAfterOperatingCosts = periodGrossProfit - periodAdSpend - periodOperatingExpenses;
+  const revenueToAdvertising = periodAdSpend > 0 ? periodRevenue / periodAdSpend : null;
+  const profitToAdvertising = periodAdSpend > 0 ? periodGrossProfit / periodAdSpend : null;
+  const operatingExpenseRatio = periodRevenue > 0 ? (periodOperatingExpenses / periodRevenue) * 100 : 0;
+  const netMargin = periodRevenue > 0 ? (netAfterOperatingCosts / periodRevenue) * 100 : 0;
   const open = (kind: string, item?: any) => setModal({ kind, data: item });
   return (
     <div className="app-shell">
@@ -2608,17 +2616,6 @@ export default function Home() {
                   <strong>{number(data?.summary?.orders)}</strong>
                 </div>
                 <div>
-                  <span>Ticket promedio</span>
-                  <strong>
-                    {money(
-                      Number(data?.summary?.orders || 0)
-                        ? Number(data?.summary?.revenue || 0) /
-                            Number(data?.summary?.orders || 1)
-                        : 0
-                    )}
-                  </strong>
-                </div>
-                <div>
                   <span>Gastos</span>
                   <strong>{money(data?.expenses?.total)}</strong>
                 </div>
@@ -2682,26 +2679,60 @@ export default function Home() {
                   tone={netBusinessValue >= 0 ? "green" : "red"}
                   icon={CircleDollarSign}
                 />
+              </div>
+              <div className="advanced-grid business-metrics-grid">
                 <MetricCard
-                  label="Valor sin deuda del dueño"
-                  value={money(valueWithoutOwnerFinancing)}
-                  helper={`excluye el aporte pendiente de Leonel · ${money(ownerContribution)}`}
-                  tone={valueWithoutOwnerFinancing >= 0 ? "green" : "red"}
-                  icon={Users}
+                  label="Ticket promedio"
+                  value={money(averageTicket)}
+                  helper={`${number(periodOrders)} ventas en el período`}
+                  icon={CircleDollarSign}
                 />
                 <MetricCard
-                  label="Valor con mercadería pendiente"
-                  value={money(valueAfterMerchandisePayable)}
-                  helper={`descuenta solo mercadería a pagar · ${money(merchandisePayable)}`}
-                  tone={valueAfterMerchandisePayable >= 0 ? "green" : "red"}
-                  icon={Package}
+                  label="Ventas por día"
+                  value={averageOrdersPerDay.toFixed(1)}
+                  helper={`${money(averageRevenuePerDay)} facturados por día`}
+                  icon={ShoppingCart}
                 />
                 <MetricCard
-                  label="Aporte del dueño"
-                  value={money(ownerContribution)}
-                  helper="saldo pendiente identificado como Leonel"
-                  tone="sand"
+                  label="Facturación / publicidad"
+                  value={revenueToAdvertising === null ? "—" : `${revenueToAdvertising.toFixed(1)}x`}
+                  helper={periodAdSpend > 0 ? `${money(periodRevenue)} / ${money(periodAdSpend)}` : "Sin gasto publicitario en el período"}
+                  tone="green"
+                  icon={Megaphone}
+                />
+                <MetricCard
+                  label="Ganancia / publicidad"
+                  value={profitToAdvertising === null ? "—" : `${profitToAdvertising.toFixed(1)}x`}
+                  helper={periodAdSpend > 0 ? `${money(periodGrossProfit)} / ${money(periodAdSpend)}` : "Sin gasto publicitario en el período"}
+                  tone="green"
+                  icon={ArrowUpRight}
+                />
+                <MetricCard
+                  label="Gasto operativo / ventas"
+                  value={`${operatingExpenseRatio.toFixed(1)}%`}
+                  helper={`${money(periodOperatingExpenses)} de gastos operativos`}
+                  tone={operatingExpenseRatio <= 30 ? "green" : "red"}
                   icon={Wallet}
+                />
+                <MetricCard
+                  label="Resultado después de gastos"
+                  value={money(netAfterOperatingCosts)}
+                  helper="ganancia bruta − publicidad − operación"
+                  tone={netAfterOperatingCosts >= 0 ? "green" : "red"}
+                  icon={Gauge}
+                />
+                <MetricCard
+                  label="Margen neto"
+                  value={`${netMargin.toFixed(1)}%`}
+                  helper="resultado después de gastos / facturación"
+                  tone={netMargin >= 0 ? "green" : "red"}
+                  icon={LineChartIcon}
+                />
+                <MetricCard
+                  label="Facturación por cliente"
+                  value={data?.advanced?.activeCustomers ? money(periodRevenue / Number(data.advanced.activeCustomers)) : "—"}
+                  helper={`${number(data?.advanced?.activeCustomers)} clientes activos`}
+                  icon={Users}
                 />
               </div>
               <section className="panel capital-panel">
