@@ -2055,6 +2055,7 @@ function ObjectiveForm({
 
 type OrderLine = { productId?: number; description: string; quantity: number; unitPrice: number };
 type SavedOrder = { id: string; createdAt: string; customerName: string; phone: string; note: string; items: OrderLine[]; text: string; usdtRate?: number };
+type OrderInterpretation = { source: string; quantity: number; price?: number; product?: any; score: number };
 const ORDERS_STORAGE_KEY = "the-point-pedidos-v1";
 const readSavedOrders = (): SavedOrder[] => {
   try { return JSON.parse(localStorage.getItem(ORDERS_STORAGE_KEY) || "[]"); }
@@ -2067,12 +2068,54 @@ const formatOrderText = (customerName: string, phone: string, items: OrderLine[]
   const arsTotal = usdtRate && usdtRate > 0 ? `\n*TOTAL ARS $${(total * usdtRate).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · USDT $${usdtRate.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}*` : "";
   return `${title}\n\n${rows}${note.trim() ? `\n\n${note.trim()}` : ""}${phone.trim() ? `\n\nWhatsApp: ${phone.trim()}` : ""}\n\n*TOTAL US$${total.toFixed(2)}*${arsTotal}`;
 };
+const normalizeOrderText = (value: string) => value.toLocaleLowerCase("es-AR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9.]+/g, " ").trim();
+const numberWords: Record<string, number> = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
+const distance = (a: string, b: string) => {
+  const row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    let previous = row[0]; row[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const current = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1)); previous = current;
+    }
+  }
+  return row[b.length];
+};
+const findLocalProduct = (name: string, products: any[]) => {
+  const target = normalizeOrderText(name);
+  if (!target) return { product: undefined, score: 0 };
+  const targetTokens = target.split(" ").filter(token => token.length > 1);
+  return products.reduce((best, product) => {
+    const productName = normalizeOrderText(String(product.name || ""));
+    const productTokens = productName.split(" ").filter(token => token.length > 1);
+    const overlap = targetTokens.filter(token => productTokens.some(candidate => candidate === token || candidate.includes(token) || token.includes(candidate))).length;
+    const tokenScore = targetTokens.length ? overlap / targetTokens.length : 0;
+    const containsScore = productName.includes(target) || target.includes(productName) ? 1 : 0;
+    const fuzzyScore = 1 - distance(target, productName) / Math.max(target.length, productName.length, 1);
+    const score = Math.max(containsScore, tokenScore * 0.82 + fuzzyScore * 0.18);
+    return score > best.score ? { product, score } : best;
+  }, { product: undefined as any, score: 0 });
+};
+const interpretOrderLocally = (rawText: string, products: any[]): OrderInterpretation[] => {
+  const chunks = rawText.replace(/\r/g, "").split(/\n|[;,]+|\s+(?:y|tambien|ademas)\s+(?=(?:\d+|un[ao]?|dos|tres|cuatro|cinco)\b)/i).map(chunk => chunk.trim()).filter(Boolean);
+  return chunks.map(chunk => {
+    const cleaned = chunk.replace(/^[-*•]\s*/, "").trim();
+    const priceMatch = cleaned.match(/(?:[-–—:]\s*)?(?:us\$|u\$|\$)\s*(\d+(?:[.,]\d+)?)\s*$/i);
+    const price = priceMatch ? Number(priceMatch[1].replace(",", ".")) : undefined;
+    const withoutPrice = priceMatch ? cleaned.slice(0, priceMatch.index).trim() : cleaned;
+    const quantityMatch = withoutPrice.match(/^(\d+)\s*[x×]?\s+(.+)$/i) || withoutPrice.match(/^(un[ao]?|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(.+)$/i);
+    const quantity = quantityMatch ? Number(quantityMatch[1]) || numberWords[quantityMatch[1].toLocaleLowerCase("es-AR")] || 1 : 1;
+    const productText = (quantityMatch ? quantityMatch[2] : withoutPrice).replace(/^(mandame|mandá|enviame|enviá|quiero|necesito|agrega(me)?|sum(a|ame)?)\s+/i, "").trim();
+    const match = findLocalProduct(productText, products);
+    return { source: productText, quantity, price, product: match.score >= 0.45 ? match.product : undefined, score: match.score };
+  });
+};
 function OrderForm({ products, customers, order, onClose, onDone, onLoadSale }: { products: any[]; customers: any[]; order?: SavedOrder; onClose: () => void; onDone: () => void; onLoadSale: (order: SavedOrder) => void }) {
   const [customerName, setCustomerName] = useState(order?.customerName || "");
   const [phone, setPhone] = useState(order?.phone || "");
   const [note, setNote] = useState(order?.note || "");
   const [raw, setRaw] = useState("");
   const [items, setItems] = useState<OrderLine[]>(order?.items || [{ description: "", quantity: 1, unitPrice: 0 }]);
+  const [interpretations, setInterpretations] = useState<OrderInterpretation[]>([]);
   const rates = trpc.business.dollarRates.useQuery(undefined, { refetchInterval: 300000, staleTime: 240000 });
   const usdtRate = Number(rates.data?.usdt?.price || order?.usdtRate || 0);
   const [productSearch, setProductSearch] = useState("");
@@ -2085,15 +2128,15 @@ function OrderForm({ products, customers, order, onClose, onDone, onLoadSale }: 
     setProductSearch("");
   };
   const parseRaw = () => {
-    const parsed = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
-      const match = line.match(/^(?:[*-]\s*)?(\d+)\s*[x×]?\s+(.+?)(?:\s*[-–—:]\s*\$?\s*(\d+(?:[.,]\d+)?))?[*]?$/i);
-      if (!match) return { description: line.replace(/^[-*]\s*/, ""), quantity: 1, unitPrice: 0 };
-      const [, qty, name, price] = match;
-      const normalized = name.toLocaleLowerCase("es-AR");
-      const selected = products.find(p => String(p.name).toLocaleLowerCase("es-AR").includes(normalized) || normalized.includes(String(p.name).toLocaleLowerCase("es-AR")));
-      return { productId: selected?.id, description: selected?.name || name.trim(), quantity: Number(qty), unitPrice: price ? Number(price.replace(",", ".")) : Number(selected?.cost || 0) };
-    });
-    if (parsed.length) setItems(parsed);
+    const parsed = interpretOrderLocally(raw, products);
+    if (!parsed.length) return toast.error("Pegá un pedido para interpretarlo");
+    setInterpretations(parsed);
+    toast.success("Revisá las coincidencias antes de aplicarlas");
+  };
+  const applyInterpretation = () => {
+    if (!interpretations.length) return;
+    setItems(interpretations.map(item => ({ productId: item.product?.id, description: item.product?.name || item.source, quantity: item.quantity, unitPrice: item.price ?? Number(item.product?.suggestedPrice || item.product?.cost || 0) })));
+    toast.success("Líneas preparadas; todavía no se guardó ninguna venta");
   };
   const save = () => {
     const valid = items.filter(item => item.description.trim());
@@ -2114,7 +2157,8 @@ function OrderForm({ products, customers, order, onClose, onDone, onLoadSale }: 
         <label>WhatsApp / teléfono<input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+54 9 ..." /></label>
       </div>
       <label>Pegar pedido desordenado (opcional)<textarea value={raw} onChange={e => setRaw(e.target.value)} placeholder={'Ejemplo:\n2 Yara Moi - 4,50\n1 Hawas Ice - 36'} rows={4} /></label>
-      <button type="button" className="button secondary" onClick={parseRaw}>Ordenar texto y convertir en líneas</button>
+      <button type="button" className="button secondary" onClick={parseRaw}><Sparkles size={15} /> Interpretar pedido localmente</button>
+      {interpretations.length > 0 && <div className="order-ai-preview"><div className="section-header"><div><span className="eyebrow">revisión previa</span><h3>Coincidencias encontradas</h3></div><button type="button" className="button primary" onClick={applyInterpretation}>Aplicar líneas</button></div>{interpretations.map((item, index) => <div className="order-ai-row" key={`${item.source}-${index}`}><div><strong>{item.quantity} × {item.source}</strong><small>{item.product ? `Encontrado: ${item.product.name}` : "No encontré una coincidencia segura; se mantiene el texto original"}</small></div><span className={item.product ? "status-tag ok" : "status-tag warn"}>{item.product ? `${Math.round(item.score * 100)}%` : "Revisar"}</span></div>)}</div>}
       <div className="form-grid"><label>Agregar desde inventario<select value="" onChange={e => addProduct(e.target.value)}><option value="">Seleccionar producto...</option>{products.map(p => <option key={p.id} value={p.id}>{p.name} · costo US${Number(p.cost).toFixed(2)}</option>)}</select></label><label>Buscar producto<input value={productSearch} onChange={e => setProductSearch(e.target.value)} placeholder="Filtro visual" /></label></div>
       <div className="order-lines">{items.map((item, index) => <div className="order-line" key={index}><strong>Ítem {index + 1}</strong><input value={item.description} onChange={e => setItems(current => current.map((x, i) => i === index ? { ...x, description: e.target.value } : x))} placeholder="Producto" /><input type="number" min="1" value={item.quantity} onChange={e => setItems(current => current.map((x, i) => i === index ? { ...x, quantity: Number(e.target.value) || 1 } : x))} /><input type="number" min="0" step="0.01" value={item.unitPrice} onChange={e => setItems(current => current.map((x, i) => i === index ? { ...x, unitPrice: Number(e.target.value) || 0 } : x))} /><button type="button" className="icon-button danger-icon" onClick={() => setItems(current => current.filter((_, i) => i !== index))}><Trash2 size={14} /></button></div>)}</div>
       <button type="button" className="button secondary" onClick={() => setItems(current => [...current, { description: "", quantity: 1, unitPrice: 0 }])}><Plus size={15} /> Agregar línea</button>

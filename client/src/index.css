@@ -35,6 +35,10 @@ body,.app-shell{background:var(--paper);color:var(--ink)}
 
 .soft-status{background:#243438;color:#a5b9b3}
 
+.order-ai-preview{background:#182b2f;border:1px solid #2d5354;border-radius:10px;padding:13px;display:grid;gap:8px}.order-ai-preview .section-header{margin-bottom:2px}.order-ai-preview h3{font:600 16px Georgia,serif;margin:5px 0 0}.order-ai-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #294246;padding-top:9px}.order-ai-row>div{min-width:0}.order-ai-row strong,.order-ai-row small{display:block;overflow:hidden;text-overflow:ellipsis}.order-ai-row strong{font-size:11px}.order-ai-row small{color:#8da09b;font-size:10px;margin-top:3px;white-space:nowrap}.order-ai-row .status-tag{flex:none}
+
+@media(max-width:760px){.order-ai-preview .section-header{align-items:flex-start;flex-direction:column}.order-ai-preview .section-header .button{width:100%}.order-ai-row{align-items:flex-start}.order-ai-row small{white-space:normal;line-height:1.35}}
+
 /* Contención de gráficos: nunca crecer fuera del panel al cambiar el período */
 .main-grid > *, .three-grid > *, .chart-panel, .chart-wrap { min-width: 0; max-width: 100%; }
 .chart-panel { overflow: hidden; }
